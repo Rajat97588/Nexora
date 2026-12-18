@@ -1,0 +1,63 @@
+services:
+  mysql:
+    build:
+      context: .
+      dockerfile: Dockerfile.mysql
+    image: gopalorion/nexora-db-mysql:1.0.0
+    container_name: nexora-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env.docker}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-nexora}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - nexora_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    networks:
+      - nexora-network
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gopalorion/nexora-api:1.0.0
+    container_name: nexora-api
+    restart: unless-stopped
+    env_file:
+      - .env.docker
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-nexora}
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env.docker}
+      DEBUG: "false"
+      NEXORA_STORAGE_DIR: /app/storage
+      NEXORA_STORAGE_DIR_IN: /app/storage/IN
+      NEXORA_STORAGE_DIR_OUT: /app/storage/OUT
+      LOG_DIRECTORY: /app/logs
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./Nexora:/app/storage
+      - ./logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - nexora-network
+
+volumes:
+  nexora_mysql_data:
+    name: nexora_mysql_data
+
+networks:
+  nexora-network:
+    name: nexora-network
+    driver: bridge
