@@ -1,9 +1,9 @@
 
 
 
-
 // import { useState } from 'react'
-// import { generateSubBooks } from './services/apiService.js'
+// import { generateSubBooks, getJobStatus } from './services/apiService.js'
+// import SubBookResults from './SubBookResults.jsx'
 
 // const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -26,9 +26,31 @@
 // function BookDetails({ book }) {
 //   const [generating, setGenerating] = useState(false)
 //   const [job, setJob] = useState(null)
+//   const [refreshing, setRefreshing] = useState(false)
 //   const [error, setError] = useState(null)
 
 //   const bookId = book.id ?? book.book_id
+
+//   const isFinished = job?.status === 'COMPLETED' || job?.status === 'FAILED'
+//   const inProgress = Boolean(job) && !isFinished
+
+//   const loadStatus = async (jobId) => {
+//     const status = await getJobStatus(jobId)
+//     setJob(status)
+//   }
+
+//   const handleRefresh = async () => {
+//     setRefreshing(true)
+//     setError(null)
+
+//     try {
+//       await loadStatus(job.job_id)
+//     } catch (err) {
+//       setError(err.message)
+//     } finally {
+//       setRefreshing(false)
+//     }
+//   }
 
 //   const handleGenerate = async () => {
 //     setGenerating(true)
@@ -36,7 +58,9 @@
 //     setJob(null)
 
 //     try {
-//       setJob(await generateSubBooks(bookId))
+//       const created = await generateSubBooks(bookId)
+//       setJob(created)
+//       await loadStatus(created.job_id)
 //     } catch (err) {
 //       setError(err.message)
 //     } finally {
@@ -103,8 +127,8 @@
 //         <p className="foot-hint">
 //           Generate the independent sub-books from this source book using the uploaded mapping workbook.
 //         </p>
-//         <button type="button" className="generate-btn" onClick={handleGenerate} disabled={generating}>
-//           {generating ? 'Generating…' : 'Generate Sub Books'}
+//         <button type="button" className="generate-btn" onClick={handleGenerate} disabled={generating || inProgress}>
+//           {generating || inProgress ? 'Generating…' : 'Generate Sub Books'}
 //         </button>
 //       </div>
 
@@ -117,29 +141,42 @@
 //       {job && (
 //         <div className="job-panel" role="status">
 //           <div className="job-head">
-//             <p className="job-message">{job.message}</p>
-//             <span className="status">{job.status}</span>
+//             <p className="job-message">{job.current_step ?? job.result?.message ?? job.message}</p>
+//             <div className="job-actions">
+//               <span className={`status ${job.status?.toLowerCase()}`}>{job.status}</span>
+//               {!isFinished && (
+//                 <button type="button" className="browse" onClick={handleRefresh} disabled={refreshing || generating}>
+//                   {refreshing ? 'Refreshing…' : '↻ Refresh'}
+//                 </button>
+//               )}
+//             </div>
 //           </div>
 //           <div
 //             className="progress"
 //             role="progressbar"
 //             aria-valuemin={0}
 //             aria-valuemax={100}
-//             aria-valuenow={job.progress}
+//             aria-valuenow={job.progress ?? 0}
 //           >
-//             <span style={{ width: `${job.progress}%` }} />
+//             <span style={{ width: `${job.progress ?? 0}%` }} />
 //           </div>
 //           <p className="job-meta">
-//             Job ID <strong>{job.job_id}</strong> · Progress <strong>{job.progress}%</strong>
+//             Job ID <strong>{job.job_id}</strong> · Progress <strong>{job.progress ?? 0}%</strong>
 //           </p>
+//           {job.error && (
+//             <p className="message error">
+//               {typeof job.error === 'string' ? job.error : JSON.stringify(job.error)}
+//             </p>
+//           )}
 //         </div>
 //       )}
+
+//       {job?.status === 'COMPLETED' && job.result && <SubBookResults result={job.result} />}
 //     </section>
 //   )
 // }
 
 // export default BookDetails
-
 
 import { useState } from 'react'
 import { generateSubBooks, getJobStatus } from './services/apiService.js'
@@ -173,6 +210,7 @@ function BookDetails({ book }) {
 
   const isFinished = job?.status === 'COMPLETED' || job?.status === 'FAILED'
   const inProgress = Boolean(job) && !isFinished
+  const showResults = job?.status === 'COMPLETED' && Boolean(job.result)
 
   const loadStatus = async (jobId) => {
     const status = await getJobStatus(jobId)
@@ -230,43 +268,28 @@ function BookDetails({ book }) {
         </div>
       </div>
 
-      <dl className="stats">
+      <div className="stats">
         <div className="stat">
           <StatIcon path="M4 5v14M8 5v14M12 5v14M16 5v14M20 5v14" />
-          <div>
+          <dl>
             <dt>ISBN</dt>
             <dd>{book.isbn}</dd>
-          </div>
+          </dl>
         </div>
         <div className="stat">
           <StatIcon path="M7 3h7l5 5v13H7zM14 3v5h5" />
-          <div>
+          <dl>
             <dt>Total Pages</dt>
             <dd>{book.total_pages}</dd>
-          </div>
+          </dl>
         </div>
         <div className="stat">
           <StatIcon path="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" />
-          <div>
+          <dl>
             <dt>Upload Date</dt>
             <dd>{formatDate(book.created_at)}</dd>
-          </div>
+          </dl>
         </div>
-        <div className="stat">
-          <StatIcon path="M4 12h4l3-7 3 14 3-7h3" />
-          <div>
-            <dt>Processing Status</dt>
-            <dd>
-              <span className="status">{book.processing_status}</span>
-            </dd>
-          </div>
-        </div>
-      </dl>
-
-      <div className="card-foot">
-        <p className="foot-hint">
-          Generate the independent sub-books from this source book using the uploaded mapping workbook.
-        </p>
         <button type="button" className="generate-btn" onClick={handleGenerate} disabled={generating || inProgress}>
           {generating || inProgress ? 'Generating…' : 'Generate Sub Books'}
         </button>
@@ -278,7 +301,7 @@ function BookDetails({ book }) {
         </p>
       )}
 
-      {job && (
+      {job && !showResults && (
         <div className="job-panel" role="status">
           <div className="job-head">
             <p className="job-message">{job.current_step ?? job.result?.message ?? job.message}</p>
@@ -311,7 +334,7 @@ function BookDetails({ book }) {
         </div>
       )}
 
-      {job?.status === 'COMPLETED' && job.result && <SubBookResults result={job.result} />}
+      {showResults && <SubBookResults result={job.result} jobId={job.job_id} />}
     </section>
   )
 }
